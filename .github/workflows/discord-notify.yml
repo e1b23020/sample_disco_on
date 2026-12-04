@@ -3,7 +3,10 @@ name: Discord Notification
 on:
   issues:
     types: [opened,closed]
-  pull_request:
+  # pull_request_target: フォークからのPRでもsecretsが使える。
+  # このワークフローはPRのコードをcheckoutしないので安全。
+  # ※ベースブランチ(main)にあるワークフローファイルが使われる
+  pull_request_target:
     types: [opened,closed,synchronize]
 
 jobs:
@@ -15,30 +18,35 @@ jobs:
           WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           EVENT_NAME: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
-          IS_PR: ${{ github.event.issue.pull_request != null }}
+          MERGED: ${{ github.event.pull_request.merged }}
           TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
           URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url }}
-          USER: ${{ github.event.comment.user.login || github.event.issue.user.login || github.event.pull_request.user.login }}
-          BODY: ${{ github.event.comment.body || github.event.issue.body || github.event.pull_request.body }}
+          USER: ${{ github.event.issue.user.login || github.event.pull_request.user.login }}
+          BODY: ${{ github.event.issue.body || github.event.pull_request.body }}
         run: |
-          case "$EVENT_NAME:$ACTION:$IS_PR" in
-            issues:opened:*)
+          case "$EVENT_NAME:$ACTION" in
+            issues:opened)
               MESSAGE="Issueが作成されました！"
               COLOR=3447003
               ;;
-            issues:closed:*)
+            issues:closed)
               MESSAGE="Issueがクローズされました！"
               COLOR=15158332
               ;;
-            pull_request:opened:*)
+            pull_request_target:opened)
               MESSAGE="Pull Requestが作成されました！"
               COLOR=3066993
               ;;
-            pull_request:closed:*)
-              MESSAGE="Pull Requestがクローズされました！"
-              COLOR=15158332
+            pull_request_target:closed)
+              if [ "$MERGED" = "true" ]; then
+                MESSAGE="Pull Requestがマージされました！"
+                COLOR=10181046
+              else
+                MESSAGE="Pull Requestがクローズされました！"
+                COLOR=15158332
+              fi
               ;;
-            pull_request:synchronize)
+            pull_request_target:synchronize)
               MESSAGE="Pull Requestに新しい変更がPushされました！"
               COLOR=15844367
               ;;
