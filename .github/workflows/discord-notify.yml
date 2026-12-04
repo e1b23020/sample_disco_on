@@ -3,10 +3,8 @@ name: Discord Notification
 on:
   issues:
     types: [opened,closed]
-  # pull_request_target: フォークからのPRでもsecretsが使える。
-  # このワークフローはPRのコードをcheckoutしないので安全。
-  # ※ベースブランチ(main)にあるワークフローファイルが使われる
-  pull_request_target:
+  # ※フォークからのPRではsecretsが渡されないため通知されない
+  pull_request:
     types: [opened,closed,synchronize]
 
 jobs:
@@ -33,11 +31,11 @@ jobs:
               MESSAGE="Issueがクローズされました！"
               COLOR=15158332
               ;;
-            pull_request_target:opened)
+            pull_request:opened)
               MESSAGE="Pull Requestが作成されました！"
               COLOR=3066993
               ;;
-            pull_request_target:closed)
+            pull_request:closed)
               if [ "$MERGED" = "true" ]; then
                 MESSAGE="Pull Requestがマージされました！"
                 COLOR=10181046
@@ -46,7 +44,7 @@ jobs:
                 COLOR=15158332
               fi
               ;;
-            pull_request_target:synchronize)
+            pull_request:synchronize)
               MESSAGE="Pull Requestに新しい変更がPushされました！"
               COLOR=15844367
               ;;
