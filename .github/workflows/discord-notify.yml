@@ -2,64 +2,75 @@ name: Discord Notification
 
 on:
   issues:
-    types: [opened]
+    types: [opened,closed]
   pull_request:
-    types: [opened]
+    types: [opened,closed]
+  issue_comment:
+    types: [created]
 
 jobs:
   notify:
     runs-on: ubuntu-latest
     steps:
-      - name: Notify Issue to Discord
-        if: github.event_name == 'issues'
+      - name: Notify Discord
         env:
           WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          TITLE: ${{ github.event.issue.title }}
-          URL: ${{ github.event.issue.html_url }}
-          USER: ${{ github.event.issue.user.login }}
-          BODY: ${{ github.event.issue.body }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+          URL: ${{ github.event.issue.html_url || github.event.pull_request.html_url }}
+          USER: ${{ github.event.comment.user.login || github.event.issue.user.login || github.event.pull_request.user.login }}
+          BODY: ${{ github.event.comment.body || github.event.issue.body || github.event.pull_request.body }}
         run: |
+          case "$EVENT_NAME:$ACTION:$IS_PR" in
+            issues:opened:*)
+              MESSAGE="Issueが作成されました！"
+              COLOR=3447003
+              ;;
+            issues:closed:*)
+              MESSAGE="Issueがクローズされました！"
+              COLOR=15158332
+              ;;
+            pull_request:opened:*)
+              MESSAGE="Pull Requestが作成されました！"
+              COLOR=3066993
+              ;;
+            pull_request:closed:*)
+              MESSAGE="Pull Requestがクローズされました！"
+              COLOR=15158332
+              ;;
+            issue_comment:created:true)
+              MESSAGE="Pull Requestにコメントが追加されました！"
+              COLOR=15844367
+              ;;
+            issue_comment:created:false)
+              MESSAGE="Issueにコメントが追加されました！"
+              COLOR=15844367
+              ;;
+            *)
+              MESSAGE="GitHubでイベントが発生しました！"
+              COLOR=3447003
+              ;;
+          esac
+
           jq -n \
-            --arg content "新しいIssueが作成されました！" \
+            --arg content "$MESSAGE" \
             --arg title "$TITLE" \
             --arg url "$URL" \
             --arg description "$BODY" \
             --arg author "$USER" \
+            --argjson color "$COLOR" \
             '{
               content: ($content + "\n" + $url),
               embeds: [{
                 title: $title,
-                # url: $url,
-                description: ($description | .[0:200]),
-                color: 3447003,
-                author: { name: $author }
-              }]
-            }' > payload.json
-          curl -H "Content-Type: application/json" -d @payload.json "$WEBHOOK_URL"
-
-      - name: Notify PR to Discord
-        if: github.event_name == 'pull_request'
-        env:
-          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          TITLE: ${{ github.event.pull_request.title }}
-          URL: ${{ github.event.pull_request.html_url }}
-          USER: ${{ github.event.pull_request.user.login }}
-          BODY: ${{ github.event.pull_request.body }}
-        run: |
-          jq -n \
-            --arg content "新しいPull Requestが作成されました！" \
-            --arg title "$TITLE" \
-            --arg url "$URL" \
-            --arg description "$BODY" \
-            --arg author "$USER" \
-            '{
-              content: $content,
-              embeds: [{
-                title: $title,
                 url: $url,
-                description: ($description | .[0:200]),
-                color: 3066993,
+                description: ($description[:200]),
+                color: $color,
                 author: { name: $author }
               }]
             }' > payload.json
-          curl -H "Content-Type: application/json" -d @payload.json "$WEBHOOK_URL"
+
+          curl -fsS -H "Content-Type: application/json" \
+            -d @payload.json "$WEBHOOK_URL"
